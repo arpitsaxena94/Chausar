@@ -101,6 +101,17 @@ function state(localStorage) { return JSON.parse(localStorage.getItem("chausar-m
   assert.equal(state(localStorage).turn, 1, "No-legal-move roll must pass the turn");
 }
 
+
+// A saved computer match restores its mode before player-count validation.
+{
+  const snapshot = saved([[0, -1, -1, -1], [-1, -1, -1, -1]], 1, "computer");
+  const { elements, localStorage } = boot(snapshot);
+  assert.equal(elements.get("mode").value, "computer", "Saved computer mode must be restored");
+  assert.equal(elements.get("count").disabled, true, "Computer mode must lock the player count");
+  assert.equal(state(localStorage).players.length, 2, "Computer match must restore with two seats");
+  assert.equal(state(localStorage).turn, 1, "Saved active player must be restored");
+}
+
 assert.match(html, /id="mode"/, "Game mode selector must be available");
 assert.match(html, /value="computer">Play vs computer/, "Solo computer mode must be selectable");
 assert.match(html, /function scheduleComputerTurn\(\)/, "Computer opponent turn handler must exist");
