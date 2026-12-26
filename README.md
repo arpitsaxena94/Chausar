@@ -17,6 +17,9 @@ A Render Blueprint is included in `render.yaml`.
 - Dice roll and pawn selection
 - Responsive board and turn indicator
 - New game / player-count reset
+- Pawn captures on non-safe squares
+- Local match save and restore using browser storage
+- GitHub Actions JavaScript smoke checks (`npm test`)
 
 ## Important
-This is an early playable prototype, not yet a complete tournament-grade implementation of every regional Chausar rule. Online multiplayer, accounts, persistent matches, payments and analytics are not enabled. Keep payment and analytics secrets in environment settings; never commit tokens.
+This is an early playable prototype, not yet a complete tournament-grade implementation of every regional Chausar rule. Match state is saved in the current browser only; online multiplayer and accounts are not enabled. Payments and analytics remain disabled pending separate configuration and approval. Keep payment and analytics secrets in environment settings; never commit tokens.
