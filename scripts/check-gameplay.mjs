@@ -39,7 +39,7 @@ function boot(saved = null, rolls = []) {
   const queue = [...rolls];
   const math = Object.create(Math);
   math.random = () => (queue.length ? queue.shift() : 0);
-  vm.runInNewContext(script, { document, localStorage, Math: math, JSON, Number, Array, Set });
+  vm.runInNewContext(script, { document, localStorage, Math: math, JSON, Number, Array, Set, setTimeout: () => 1, clearTimeout: () => {} });
   return { elements, localStorage };
 }
 function saved(pawns, turn = 0, mode = "local") {
