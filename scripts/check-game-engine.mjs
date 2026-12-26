@@ -26,6 +26,17 @@ assert.equal(result.game.turn, 1);
 game = {
   ...game,
   players: [
+    { id: "0", pawns: [5, -1, -1, -1] },
+    { id: "1", pawns: [42, -1, -1, -1] }
+  ],
+  turn: 0
+};
+result = applyMove(game, { playerIndex: 0, pawnIndex: 0, dice: 1 });
+assert.equal(result.captured.length, 0, "safe squares cannot be captured");
+
+game = {
+  ...game,
+  players: [
     { id: "0", pawns: [52, -1, -1, -1] },
     { id: "1", pawns: [-1, -1, -1, -1] }
   ],
