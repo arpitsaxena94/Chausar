@@ -1,9 +1,9 @@
 {
   "name": "chausar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node scripts/check-inline-js.mjs && node scripts/check-board-layout.mjs && node scripts/check-gameplay.mjs"
+    "test": "node scripts/check-inline-js.mjs && node scripts/check-board-layout.mjs && node scripts/check-gameplay.mjs && node scripts/check-rooms.mjs"
   }
 }
