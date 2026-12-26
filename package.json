@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node scripts/check-inline-js.mjs && node scripts/check-board-layout.mjs"
+    "test": "node scripts/check-inline-js.mjs && node scripts/check-board-layout.mjs && node scripts/check-gameplay.mjs"
   }
 }
