@@ -11,13 +11,19 @@ const address = server.address();
 const base = "http://127.0.0.1:" + address.port;
 const wsBase = "ws://127.0.0.1:" + address.port;
 
-function nextMessage(socket) {
+function nextMessage(socket, expectedType = null) {
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("WebSocket message timeout")), 3000);
-    socket.once("message", data => {
+    const timeout = setTimeout(() => reject(new Error("WebSocket message timeout" + (expectedType ? ": " + expectedType : ""))), 3000);
+    const onMessage = data => {
+      const event = JSON.parse(data.toString());
+      if (expectedType && event.type !== expectedType) {
+        socket.once("message", onMessage);
+        return;
+      }
       clearTimeout(timeout);
-      resolve(JSON.parse(data.toString()));
-    });
+      resolve(event);
+    };
+    socket.once("message", onMessage);
     socket.once("error", error => {
       clearTimeout(timeout);
       reject(error);
@@ -58,10 +64,10 @@ try {
   const hostSocket = await connectSeat(created.seat, created.room.code);
   const guestSocket = await connectSeat(joined.seat, created.room.code);
 
-  const hostRoomEvent = nextMessage(hostSocket);
-  const hostGameEvent = nextMessage(hostSocket);
-  const guestRoomEvent = nextMessage(guestSocket);
-  const guestGameEvent = nextMessage(guestSocket);
+  const hostRoomEvent = nextMessage(hostSocket, "ROOM_STATE");
+  const hostGameEvent = nextMessage(hostSocket, "GAME_STATE");
+  const guestRoomEvent = nextMessage(guestSocket, "ROOM_STATE");
+  const guestGameEvent = nextMessage(guestSocket, "GAME_STATE");
   const started = await fetch(base + "/api/rooms/" + created.room.code + "/start", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ seatId: created.seat.id, token: created.seat.token })
