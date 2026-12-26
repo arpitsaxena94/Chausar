@@ -21,7 +21,7 @@ function boot(saved = null, rolls = []) {
   }, { get: (target, key) => key in target ? target[key] : noop, set: (target, key, value) => (target[key] = value, true) });
   const elements = new Map();
   const makeElement = (id) => ({
-    id, style: {}, children: [], disabled: false, value: id === "count" ? "2" : "",
+    id, style: {}, children: [], disabled: false, value: id === "count" ? "2" : id === "mode" ? "local" : "",
     append(child) { this.children.push(child); },
     set innerHTML(value) { this._innerHTML = value; this.children = []; },
     get innerHTML() { return this._innerHTML ?? ""; },
@@ -39,11 +39,11 @@ function boot(saved = null, rolls = []) {
   const queue = [...rolls];
   const math = Object.create(Math);
   math.random = () => (queue.length ? queue.shift() : 0);
-  vm.runInNewContext(script, { document, localStorage, Math: math, JSON, Number, Array, Set });
+  vm.runInNewContext(script, { document, localStorage, Math: math, JSON, Number, Array, Set, setTimeout: () => 1, clearTimeout: () => {} });
   return { elements, localStorage };
 }
-function saved(pawns, turn = 0) {
-  return { turn, players: pawns.map((positions, i) => ({
+function saved(pawns, turn = 0, mode = "local") {
+  return { turn, mode, players: pawns.map((positions, i) => ({
     name: ["Ruby", "Emerald"][i], color: ["#d94b4b", "#279b73"][i], pawns: positions,
   })) };
 }
@@ -99,6 +99,17 @@ function state(localStorage) { return JSON.parse(localStorage.getItem("chausar-m
   const { elements, localStorage } = boot(saved([[-1, -1, -1, -1], [-1, -1, -1, -1]]), [0.0]);
   elements.get("roll").onclick();
   assert.equal(state(localStorage).turn, 1, "No-legal-move roll must pass the turn");
+}
+
+
+// A saved computer match restores its mode before player-count validation.
+{
+  const snapshot = saved([[0, -1, -1, -1], [-1, -1, -1, -1]], 1, "computer");
+  const { elements, localStorage } = boot(snapshot);
+  assert.equal(elements.get("mode").value, "computer", "Saved computer mode must be restored");
+  assert.equal(elements.get("count").disabled, true, "Computer mode must lock the player count");
+  assert.equal(state(localStorage).players.length, 2, "Computer match must restore with two seats");
+  assert.equal(state(localStorage).turn, 1, "Saved active player must be restored");
 }
 
 assert.match(html, /id="mode"/, "Game mode selector must be available");
