@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { WebSocket } from "ws";
 import { createGameServer } from "../server/http-server.mjs";
 
-const { server } = createGameServer();
+const { server, wss } = createGameServer();
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const address = server.address();
@@ -57,6 +57,9 @@ try {
   await socketClosed;
   assert.equal(joined.room.seats.length, 2);
 } finally {
+  for (const client of wss.clients) client.terminate();
+  await new Promise(resolve => wss.close(resolve));
+  server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
 }
 console.log("HTTP and WebSocket room API checks passed.");
