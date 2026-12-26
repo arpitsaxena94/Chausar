@@ -59,7 +59,7 @@ export class RoomManager {
       expiresAt: now + this.waitingTtlMs
     };
     this.rooms.set(code, room);
-    return { room: publicRoom(room), seat: { id: seat.id, token: seat.token } };
+    return { room: publicRoom(room), seat: { id: seat.id, token: seatToken } };
   }
 
   joinRoom(code, { displayName = "Guest" } = {}) {
@@ -70,7 +70,7 @@ export class RoomManager {
     const seat = this.#newSeat(displayName, seatToken);
     room.seats.push(seat);
     room.revision += 1;
-    return { room: publicRoom(room), seat: { id: seat.id, token: seat.token } };
+    return { room: publicRoom(room), seat: { id: seat.id, token: seatToken } };
   }
 
   startRoom(code, seatId, token) {
