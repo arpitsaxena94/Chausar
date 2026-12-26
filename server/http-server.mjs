@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import { RoomManager } from "./room-manager.mjs";
+import { PostgresRoomManager } from "./postgres-room-manager.mjs";
 import { applyMove, createInitialGame, getLegalPawnMoves, rollDie } from "./game-engine.mjs";
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -61,10 +62,10 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ERROR", error }));
   }
 
-  function handleGameMessage(ws, message) {
+  async function handleGameMessage(ws, message) {
     let auth;
     try {
-      auth = roomManager.authenticateSeat(ws.roomCode, ws.seatId, ws.seatToken);
+      auth = await roomManager.authenticateSeat(ws.roomCode, ws.seatId, ws.seatToken);
     } catch (error) {
       sendError(ws, error.message);
       return;
@@ -104,11 +105,13 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
         };
         state.pendingRoll = null;
         state.legalPawns = [];
+        await roomManager.saveGame?.(ws.roomCode, state);
         broadcastGame(ws.roomCode, state, { turnAdvanced: true });
         return;
       }
       state.pendingRoll = dice;
       state.legalPawns = legalPawns;
+      await roomManager.saveGame?.(ws.roomCode, state);
       broadcastGame(ws.roomCode, state);
       return;
     }
@@ -127,6 +130,7 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
         state.game = result.game;
         state.pendingRoll = null;
         state.legalPawns = [];
+        await roomManager.saveGame?.(ws.roomCode, state);
         broadcastGame(ws.roomCode, state, { captured: result.captured, won: result.won });
       } catch (error) {
         sendError(ws, error.message);
@@ -149,26 +153,27 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
       if (request.method === "GET" && url.pathname === "/health") return sendJson(response, 200, { status: "ok" });
       if (request.method === "POST" && url.pathname === "/api/rooms") {
         const body = await readJson(request);
-        const result = roomManager.createRoom({ displayName: body.displayName, capacity: body.capacity ?? 4 });
+        const result = await roomManager.createRoom({ displayName: body.displayName, capacity: body.capacity ?? 4 });
         return sendJson(response, 201, result);
       }
       const join = url.pathname.match(/^\/api\/rooms\/([A-Fa-f0-9]{8})\/join$/);
       if (request.method === "POST" && join) {
         const body = await readJson(request);
-        const result = roomManager.joinRoom(join[1], { displayName: body.displayName });
+        const result = await roomManager.joinRoom(join[1], { displayName: body.displayName });
         broadcast(join[1], { type: "ROOM_STATE", room: result.room });
         return sendJson(response, 200, result);
       }
       const start = url.pathname.match(/^\/api\/rooms\/([A-Fa-f0-9]{8})\/start$/);
       if (request.method === "POST" && start) {
         const body = await readJson(request);
-        const room = roomManager.startRoom(start[1], body.seatId, body.token);
+        const room = await roomManager.startRoom(start[1], body.seatId, body.token);
         const code = start[1].toUpperCase();
         games.set(code, {
           game: createInitialGame(room.seats.length, room.seats.map(seat => seat.id)),
           pendingRoll: null,
           legalPawns: []
         });
+        await roomManager.saveGame?.(code, games.get(code));
         broadcast(code, { type: "ROOM_STATE", room });
         broadcastGame(code, games.get(code));
         return sendJson(response, 200, { room });
@@ -180,7 +185,7 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
-  server.on("upgrade", (request, socket, head) => {
+  server.on("upgrade", async (request, socket, head) => {
     const url = new URL(request.url || "/", "http://localhost");
     const match = url.pathname.match(/^\/ws\/rooms\/([A-Fa-f0-9]{8})$/);
     const origin = request.headers.origin;
@@ -192,21 +197,25 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
     const seatId = url.searchParams.get("seatId");
     const token = url.searchParams.get("token");
     try {
-      const auth = roomManager.authenticateSeat(match[1], seatId, token);
-      wss.handleUpgrade(request, socket, head, ws => {
+      const auth = await roomManager.authenticateSeat(match[1], seatId, token);
+      wss.handleUpgrade(request, socket, head, async ws => {
         ws.roomCode = match[1].toUpperCase();
         ws.seatId = seatId;
         ws.seatToken = token;
         ws.send(JSON.stringify({ type: "ROOM_STATE", room: auth.room, self: auth.seat }));
         if (!clients.has(ws.roomCode)) clients.set(ws.roomCode, new Set());
         clients.get(ws.roomCode).add(ws);
-        const current = games.get(ws.roomCode);
+        let current = games.get(ws.roomCode);
+        if (!current && auth.room.status === "active" && roomManager.loadGame) {
+          current = await roomManager.loadGame(ws.roomCode);
+          if (current) games.set(ws.roomCode, current);
+        }
         if (current) ws.send(JSON.stringify(gameEvent(current)));
         ws.on("message", raw => {
           let message;
           try { message = JSON.parse(raw.toString()); }
           catch { ws.close(1007, "invalid JSON"); return; }
-          handleGameMessage(ws, message);
+          handleGameMessage(ws, message).catch(error => sendError(ws, "server error: " + error.message));
         });
         ws.on("close", () => {
           const group = clients.get(ws.roomCode);
@@ -224,7 +233,8 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { server } = createGameServer();
+  const roomManager = process.env.DATABASE_URL ? new PostgresRoomManager() : new RoomManager();
+  const { server } = createGameServer({ roomManager });
   const port = Number(process.env.PORT || 10000);
   server.listen(port, "0.0.0.0", () => process.stdout.write("Chausar game API listening on " + port + "\n"));
 }

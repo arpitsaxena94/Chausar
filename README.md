@@ -23,3 +23,8 @@ A Render Blueprint is included in `render.yaml`.
 
 ## Important
 This is an early playable prototype, not yet a complete tournament-grade implementation of every regional Chausar rule. Match state is saved in the current browser only; online multiplayer and accounts are not enabled. Payments and analytics remain disabled pending separate configuration and approval. Keep payment and analytics secrets in environment settings; never commit tokens.
+
+
+## Multiplayer persistence
+
+The multiplayer API uses Neon Postgres when `DATABASE_URL` is configured. Apply `db/migrations/001_multiplayer.sql` before starting the API. Room seats store only SHA-256 token digests; raw seat tokens are returned only once to the joining client. Active match state, including a pending server-generated die roll, is saved after each accepted action and restored when a player reconnects. Set `CORS_ORIGIN` to the exact game website origin. Without `DATABASE_URL`, the API falls back to in-memory rooms for local development only.

@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "ws": "^8.18.3"
+    "ws": "^8.18.3",
+    "pg": "^8.16.3"
   },
   "scripts": {
     "start:api": "node server/http-server.mjs",
-    "test": "node scripts/check-inline-js.mjs && node scripts/check-board-layout.mjs && node scripts/check-gameplay.mjs && node scripts/check-rooms.mjs && node scripts/check-http-server.mjs && node scripts/check-game-engine.mjs"
+    "test": "node scripts/check-inline-js.mjs && node scripts/check-board-layout.mjs && node scripts/check-gameplay.mjs && node scripts/check-rooms.mjs && node scripts/check-http-server.mjs && node scripts/check-game-engine.mjs && node --check server/postgres-room-manager.mjs"
   }
 }
