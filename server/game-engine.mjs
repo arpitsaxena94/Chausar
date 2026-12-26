@@ -12,14 +12,17 @@ function assertPlayerCount(count) {
   }
 }
 
-export function createInitialGame(playerCount = 4) {
+export function createInitialGame(playerCount = 4, playerIds = []) {
   assertPlayerCount(playerCount);
+  if (!Array.isArray(playerIds) || (playerIds.length && (playerIds.length !== playerCount || new Set(playerIds).size !== playerCount))) {
+    throw new Error("player IDs must be unique and match the player count");
+  }
   return {
     status: "active",
     turn: 0,
     lastRoll: null,
     players: Array.from({ length: playerCount }, (_, index) => ({
-      id: String(index),
+      id: playerIds[index] ?? String(index),
       pawns: [-1, -1, -1, -1]
     }))
   };
