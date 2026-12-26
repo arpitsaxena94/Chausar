@@ -39,6 +39,10 @@ try {
   assert.equal(firstEvent.type, "ROOM_STATE");
   assert.equal(firstEvent.room.seats.length, 2);
 
+  const broadcastPromise = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("room broadcast timeout")), 3000);
+    socket.once("message", data => { clearTimeout(timeout); resolve(JSON.parse(data.toString())); });
+  });
   const started = await fetch(base + "/api/rooms/" + created.room.code + "/start", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ seatId: created.seat.id, token: created.seat.token })
@@ -46,10 +50,7 @@ try {
   assert.equal(started.status, 200);
   assert.equal((await started.json()).room.status, "active");
 
-  const broadcast = await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("room broadcast timeout")), 1500);
-    socket.once("message", data => { clearTimeout(timeout); resolve(JSON.parse(data.toString())); });
-  });
+  const broadcast = await broadcastPromise;
   assert.equal(broadcast.type, "ROOM_STATE");
   assert.equal(broadcast.room.status, "active");
   const socketClosed = once(socket, "close");
