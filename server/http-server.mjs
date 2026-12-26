@@ -150,7 +150,10 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
     if (request.method === "OPTIONS") { response.writeHead(204); return response.end(); }
     const url = new URL(request.url || "/", "http://localhost");
     try {
-      if (request.method === "GET" && url.pathname === "/health") return sendJson(response, 200, { status: "ok" });
+      if (request.method === "GET" && url.pathname === "/health") {
+        if (roomManager.pool) await roomManager.pool.query("SELECT 1");
+        return sendJson(response, 200, { status: "ok", database: roomManager.pool ? "connected" : "memory" });
+      }
       if (request.method === "POST" && url.pathname === "/api/rooms") {
         const body = await readJson(request);
         const result = await roomManager.createRoom({ displayName: body.displayName, capacity: body.capacity ?? 4 });
@@ -194,39 +197,52 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
       socket.destroy();
       return;
     }
-    const seatId = url.searchParams.get("seatId");
-    const token = url.searchParams.get("token");
-    try {
-      const auth = await roomManager.authenticateSeat(match[1], seatId, token);
-      wss.handleUpgrade(request, socket, head, async ws => {
-        ws.roomCode = match[1].toUpperCase();
-        ws.seatId = seatId;
-        ws.seatToken = token;
-        ws.send(JSON.stringify({ type: "ROOM_STATE", room: auth.room, self: auth.seat }));
-        if (!clients.has(ws.roomCode)) clients.set(ws.roomCode, new Set());
-        clients.get(ws.roomCode).add(ws);
-        let current = games.get(ws.roomCode);
-        if (!current && auth.room.status === "active" && roomManager.loadGame) {
-          current = await roomManager.loadGame(ws.roomCode);
-          if (current) games.set(ws.roomCode, current);
+    wss.handleUpgrade(request, socket, head, async ws => {
+      ws.roomCode = match[1].toUpperCase();
+      ws.authenticated = false;
+      const authTimer = setTimeout(() => ws.close(1008, "authentication timeout"), 5000);
+
+      ws.on("message", async raw => {
+        let message;
+        try { message = JSON.parse(raw.toString()); }
+        catch { ws.close(1007, "invalid JSON"); return; }
+
+        if (!ws.authenticated) {
+          if (message?.type !== "AUTH" || typeof message.seatId !== "string" || typeof message.token !== "string") {
+            ws.close(1008, "AUTH required");
+            return;
+          }
+          try {
+            const auth = await roomManager.authenticateSeat(ws.roomCode, message.seatId, message.token);
+            ws.authenticated = true;
+            ws.seatId = message.seatId;
+            ws.seatToken = message.token;
+            clearTimeout(authTimer);
+            ws.send(JSON.stringify({ type: "ROOM_STATE", room: auth.room, self: auth.seat }));
+            if (!clients.has(ws.roomCode)) clients.set(ws.roomCode, new Set());
+            clients.get(ws.roomCode).add(ws);
+            let current = games.get(ws.roomCode);
+            if (!current && auth.room.status === "active" && roomManager.loadGame) {
+              current = await roomManager.loadGame(ws.roomCode);
+              if (current) games.set(ws.roomCode, current);
+            }
+            if (current) ws.send(JSON.stringify(gameEvent(current)));
+          } catch {
+            ws.close(1008, "invalid seat credentials");
+          }
+          return;
         }
-        if (current) ws.send(JSON.stringify(gameEvent(current)));
-        ws.on("message", raw => {
-          let message;
-          try { message = JSON.parse(raw.toString()); }
-          catch { ws.close(1007, "invalid JSON"); return; }
-          handleGameMessage(ws, message).catch(error => sendError(ws, "server error: " + error.message));
-        });
-        ws.on("close", () => {
-          const group = clients.get(ws.roomCode);
-          group?.delete(ws);
-          if (group?.size === 0) clients.delete(ws.roomCode);
-        });
+
+        handleGameMessage(ws, message).catch(error => sendError(ws, "server error: " + error.message));
       });
-    } catch {
-      socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
-      socket.destroy();
-    }
+
+      ws.on("close", () => {
+        clearTimeout(authTimer);
+        const group = clients.get(ws.roomCode);
+        group?.delete(ws);
+        if (group?.size === 0) clients.delete(ws.roomCode);
+      });
+    });
   });
 
   return { server, wss, roomManager, games };

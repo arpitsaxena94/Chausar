@@ -32,10 +32,10 @@ function nextMessage(socket, expectedType = null) {
 }
 
 async function connectSeat(seat, roomCode) {
-  const socket = new WebSocket(wsBase + "/ws/rooms/" + roomCode +
-    "?seatId=" + encodeURIComponent(seat.id) + "&token=" + encodeURIComponent(seat.token));
-  const initial = nextMessage(socket);
+  const socket = new WebSocket(wsBase + "/ws/rooms/" + roomCode);
   await once(socket, "open");
+  const initial = nextMessage(socket, "ROOM_STATE");
+  socket.send(JSON.stringify({ type: "AUTH", seatId: seat.id, token: seat.token }));
   const event = await initial;
   assert.equal(event.type, "ROOM_STATE");
   return socket;
@@ -44,7 +44,7 @@ async function connectSeat(seat, roomCode) {
 try {
   const health = await fetch(base + "/health");
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { status: "ok" });
+  assert.deepEqual(await health.json(), { status: "ok", database: "memory" });
 
   const createdResponse = await fetch(base + "/api/rooms", {
     method: "POST", headers: { "content-type": "application/json" },
