@@ -13,7 +13,7 @@ assert.equal(game.turn, 0, "six grants an extra turn");
 game = {
   ...game,
   players: [
-    { id: "0", pawns: [10, -1, -1, -1] },
+    { id: "0", pawns: [8, -1, -1, -1] },
     { id: "1", pawns: [46, -1, -1, -1] }
   ],
   turn: 0
