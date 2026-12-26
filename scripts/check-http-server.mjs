@@ -52,8 +52,9 @@ try {
   });
   assert.equal(broadcast.type, "ROOM_STATE");
   assert.equal(broadcast.room.status, "active");
+  const socketClosed = once(socket, "close");
   socket.close();
-  await once(socket, "close");
+  await socketClosed;
   assert.equal(joined.room.seats.length, 2);
 } finally {
   await new Promise(resolve => server.close(resolve));
