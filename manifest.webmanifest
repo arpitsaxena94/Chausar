@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Chausar — The Royal Cross",
+  "short_name": "Chausar",
+  "description": "Play Chausar locally, against the computer, or online with friends.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#100e1d",
+  "theme_color": "#17132b",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "/icons/chausar.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

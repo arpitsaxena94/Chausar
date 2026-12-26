@@ -13,7 +13,7 @@ main{max-width:1050px;margin:auto;padding:12px;display:grid;grid-template-column
 .side{display:grid;gap:13px}.players{display:grid;gap:8px}.player{display:flex;align-items:center;gap:9px;padding:10px;border:1px solid #45405c;border-radius:12px;background:#25213b}.dot{width:14px;height:14px;border-radius:50%;display:inline-block}.player.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 button,select{font:inherit;border-radius:12px;border:1px solid #665b80;padding:11px 14px;background:#302947;color:white}button{cursor:pointer;font-weight:700}button:disabled{opacity:.4;cursor:not-allowed}#roll{background:linear-gradient(135deg,#f5d47e,#d69d38);color:#241a26;border:0;font-size:17px;width:100%;padding:14px}.dice{font-size:42px;text-align:center;color:var(--gold);font-weight:800;min-height:55px}.hint{color:var(--muted);line-height:1.5;min-height:45px}.actions{display:grid;gap:8px}.small{font-size:12px;color:var(--muted)}#online-controls[hidden]{display:none!important}.toprow{display:flex;justify-content:space-between;align-items:center;gap:8px}.log{max-height:120px;overflow:auto;font-size:12px;color:var(--muted);line-height:1.6}
 @media(max-width:760px){main{grid-template-columns:1fr;padding:8px}.board-wrap{padding:7px}.side{grid-row:2}.players{grid-template-columns:1fr 1fr}header{padding-top:15px}}
-</style></head>
+</style><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/chausar.svg" type="image/svg+xml"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Chausar"></head>
 <body>
 <header><h1>CHAUSAR</h1><p>The Royal Cross · Local, computer or online multiplayer</p></header>
 <main><section class="board-wrap"><div class="toprow"><b>THE PLAYING BOARD</b><span class="small">2–4 players · 4 pawns each</span></div><canvas id="board" width="750" height="750" aria-label="Chausar game board"></canvas></section>
@@ -147,4 +147,4 @@ function restoreOnlineSeat(){
 modeEl.onchange=()=>{if(online.socket)leaveOnline();localStorage.removeItem("chausar-match");init();if(isOnline())restoreOnlineSeat();};
 init(true);scheduleComputerTurn();
 })();
-</script></body></html>
+</script><script src="/pwa-register.js" defer></script></body></html>
