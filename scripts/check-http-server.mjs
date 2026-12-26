@@ -32,10 +32,10 @@ function nextMessage(socket, expectedType = null) {
 }
 
 async function connectSeat(seat, roomCode) {
-  const socket = new WebSocket(wsBase + "/ws/rooms/" + roomCode +
-    "?seatId=" + encodeURIComponent(seat.id) + "&token=" + encodeURIComponent(seat.token));
-  const initial = nextMessage(socket);
+  const socket = new WebSocket(wsBase + "/ws/rooms/" + roomCode);
   await once(socket, "open");
+  const initial = nextMessage(socket, "ROOM_STATE");
+  socket.send(JSON.stringify({ type: "AUTH", seatId: seat.id, token: seat.token }));
   const event = await initial;
   assert.equal(event.type, "ROOM_STATE");
   return socket;
