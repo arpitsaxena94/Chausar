@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import { RoomManager } from "./room-manager.mjs";
 
@@ -38,7 +40,7 @@ export function createGameServer({ roomManager = new RoomManager() } = {}) {
     if (origin) response.setHeader("access-control-allow-origin", allowedOrigin || origin);
     response.setHeader("access-control-allow-methods", "GET,POST,OPTIONS");
     response.setHeader("access-control-allow-headers", "content-type");
-    if (request.method === "OPTIONS") return sendJson(response, 204, {});
+    if (request.method === "OPTIONS") { response.writeHead(204); return response.end(); }
     const url = new URL(request.url || "/", "http://localhost");
     try {
       if (request.method === "GET" && url.pathname === "/health") return sendJson(response, 200, { status: "ok" });
@@ -114,7 +116,7 @@ export function createGameServer({ roomManager = new RoomManager() } = {}) {
   return { server, wss, roomManager };
 }
 
-if (process.env.NODE_ENV !== "test") {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const { server } = createGameServer();
   const port = Number(process.env.PORT || 10000);
   server.listen(port, "0.0.0.0", () => process.stdout.write("Chausar game API listening on " + port + "\n"));
