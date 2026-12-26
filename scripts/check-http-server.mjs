@@ -44,7 +44,7 @@ async function connectSeat(seat, roomCode) {
 try {
   const health = await fetch(base + "/health");
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { status: "ok" });
+  assert.deepEqual(await health.json(), { status: "ok", database: "memory" });
 
   const createdResponse = await fetch(base + "/api/rooms", {
     method: "POST", headers: { "content-type": "application/json" },
