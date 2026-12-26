@@ -21,7 +21,7 @@ function boot(saved = null, rolls = []) {
   }, { get: (target, key) => key in target ? target[key] : noop, set: (target, key, value) => (target[key] = value, true) });
   const elements = new Map();
   const makeElement = (id) => ({
-    id, style: {}, children: [], disabled: false, value: id === "count" ? "2" : "",
+    id, style: {}, children: [], disabled: false, value: id === "count" ? "2" : id === "mode" ? "local" : "",
     append(child) { this.children.push(child); },
     set innerHTML(value) { this._innerHTML = value; this.children = []; },
     get innerHTML() { return this._innerHTML ?? ""; },
@@ -42,8 +42,8 @@ function boot(saved = null, rolls = []) {
   vm.runInNewContext(script, { document, localStorage, Math: math, JSON, Number, Array, Set });
   return { elements, localStorage };
 }
-function saved(pawns, turn = 0) {
-  return { turn, players: pawns.map((positions, i) => ({
+function saved(pawns, turn = 0, mode = "local") {
+  return { turn, mode, players: pawns.map((positions, i) => ({
     name: ["Ruby", "Emerald"][i], color: ["#d94b4b", "#279b73"][i], pawns: positions,
   })) };
 }
