@@ -101,7 +101,7 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
         state.game = {
           ...state.game,
           lastRoll: dice,
-          turn: (state.game.turn + 1) % state.game.players.length
+          turn: dice === 6 ? state.game.turn : (state.game.turn + 1) % state.game.players.length
         };
         state.pendingRoll = null;
         state.legalPawns = [];
