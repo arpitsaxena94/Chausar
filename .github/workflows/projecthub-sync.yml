@@ -1,0 +1,130 @@
+name: Sync Chausar to ProjectHub
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "README.md"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync project and delivery tasks
+        env:
+          PROJECTHUB_API_KEY: ${{ secrets.PROJECTHUB_API_KEY }}
+          PROJECTHUB_URL: https://projecthub-g03j.onrender.com
+        shell: bash
+        run: |
+          if [ -z "$PROJECTHUB_API_KEY" ]; then
+            echo "::notice::ProjectHub sync skipped. Add the PROJECTHUB_API_KEY repository secret after generating a service token in ProjectHub → Integrations."
+            exit 0
+          fi
+
+          cat > payload.json <<'JSON'
+          {
+            "source": "chausar",
+            "project": {
+              "external_key": "arpitsaxena94/Chausar",
+              "name": "Chausar — Traditional Board Game",
+              "description": "Mobile-first Chausar/Chaupar game. Local 2–4 player pass-and-play MVP with capture, save/restore and hosted web delivery. Online multiplayer and monetisation are not enabled.",
+              "category": "Games",
+              "status": "active",
+              "health": "at_risk",
+              "priority": "high",
+              "progress": 50,
+              "github_repo_full_name": "arpitsaxena94/Chausar",
+              "github_url": "https://github.com/arpitsaxena94/Chausar",
+              "github_default_branch": "main",
+              "live_url": "https://chausar-standalone.onrender.com",
+              "testing_status": "PR CI passed; gameplay coverage pending",
+              "production_status": "MVP live",
+              "test_passed": 1,
+              "test_failed": 0,
+              "build_count": 1
+            },
+            "tasks": [
+              {
+                "external_key": "HM-42",
+                "title": "Complete Chausar rules engine and regional rule validation",
+                "description": "Confirm safe-square and movement variants before treating rules as final.",
+                "status": "in_progress",
+                "priority": "high",
+                "start_date": "2026-12-26",
+                "due_date": "2026-12-29"
+              },
+              {
+                "external_key": "HM-43",
+                "title": "Build responsive Chausar board UI",
+                "status": "done",
+                "priority": "high",
+                "start_date": "2026-12-26",
+                "due_date": "2026-12-30"
+              },
+              {
+                "external_key": "HM-44",
+                "title": "Add 2–4 player pass-and-play flow",
+                "status": "done",
+                "priority": "high",
+                "start_date": "2026-12-26",
+                "due_date": "2026-12-31"
+              },
+              {
+                "external_key": "HM-46",
+                "title": "Automated gameplay tests and GitHub CI",
+                "description": "Current CI is a smoke/syntax check; expand to deterministic movement, capture, safe-square, exact-finish and win-state tests.",
+                "status": "in_progress",
+                "priority": "high",
+                "start_date": "2026-12-26",
+                "due_date": "2027-01-04"
+              },
+              {
+                "external_key": "HM-47",
+                "title": "Deploy Chausar to Render",
+                "status": "done",
+                "priority": "high",
+                "start_date": "2026-12-26",
+                "due_date": "2027-01-06"
+              },
+              {
+                "external_key": "HM-48",
+                "title": "PostHog gameplay analytics and error tracking",
+                "description": "Use a dedicated Chausar PostHog project/key; do not reuse another project's key.",
+                "status": "todo",
+                "priority": "medium",
+                "start_date": "2026-12-26",
+                "due_date": "2027-01-08"
+              },
+              {
+                "external_key": "HM-49",
+                "title": "Stripe monetisation integration — approval gated",
+                "description": "Choose monetisation model before enabling checkout or collecting payments.",
+                "status": "todo",
+                "priority": "medium",
+                "start_date": "2026-12-26",
+                "due_date": "2027-01-10"
+              },
+              {
+                "external_key": "HM-50",
+                "title": "ProjectHub workspace integration",
+                "description": "Sync project metadata and tasks. This workflow supplies the task schedule for ProjectHub calendar/Gantt views; deployment and automation monitoring still need verification.",
+                "status": "in_progress",
+                "priority": "high",
+                "start_date": "2026-12-26",
+                "due_date": "2027-01-12"
+              }
+            ]
+          }
+          JSON
+
+          curl --fail --silent --show-error \
+            -X POST "$PROJECTHUB_URL/api/service/v1/sync" \
+            -H "Authorization: Bearer $PROJECTHUB_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data-binary @payload.json
