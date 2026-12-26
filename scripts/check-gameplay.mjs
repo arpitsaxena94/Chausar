@@ -101,4 +101,10 @@ function state(localStorage) { return JSON.parse(localStorage.getItem("chausar-m
   assert.equal(state(localStorage).turn, 1, "No-legal-move roll must pass the turn");
 }
 
+assert.match(html, /id="mode"/, "Game mode selector must be available");
+assert.match(html, /value="computer">Play vs computer/, "Solo computer mode must be selectable");
+assert.match(html, /function scheduleComputerTurn\(\)/, "Computer opponent turn handler must exist");
+assert.match(html, /score\+=500/, "Computer opponent should prioritize a capture when available");
+assert.match(html, /mode:modeEl\.value/, "Selected game mode must persist with the saved match");
+
 console.log("Gameplay regression checks passed: entry, movement, six bonus, turn change, capture, safe squares, exact finish and blocked turn.");
