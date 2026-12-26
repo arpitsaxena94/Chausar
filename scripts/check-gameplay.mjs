@@ -102,6 +102,13 @@ function state(localStorage) { return JSON.parse(localStorage.getItem("chausar-m
 }
 
 
+// A six grants the extra turn even when every pawn is blocked by exact-finish rules.
+{
+  const { elements, localStorage } = boot(saved([[52, 52, 52, 52], [-1, -1, -1, -1]]), [0.999]);
+  elements.get("roll").onclick();
+  assert.equal(state(localStorage).turn, 0, "A blocked six must retain the player's bonus turn");
+}
+
 // A saved computer match restores its mode before player-count validation.
 {
   const snapshot = saved([[0, -1, -1, -1], [-1, -1, -1, -1]], 1, "computer");
