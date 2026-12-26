@@ -105,7 +105,7 @@ try {
   assert.deepEqual(hostStart.game, guestStart.game, "both seats must receive the same initial game state");
 
   let latestGame = hostStart.game;
-  let winningRoll = null;
+  let successfulDice = null;
   let moveConfirmed = false;
   for (let attempt = 0; attempt < 60 && !moveConfirmed; attempt += 1) {
     const activeSeat = latestGame.turn;
@@ -114,14 +114,16 @@ try {
     const guestBefore = guest.inbox.count();
     activeClient.socket.send(JSON.stringify({ type: "ROLL" }));
     const [hostRoll, guestRoll] = await Promise.all([
-      host.inbox.waitFor(message => message.type === "GAME_STATE" && Number.isInteger(message.game?.lastRoll), timeoutMs, hostBefore),
-      guest.inbox.waitFor(message => message.type === "GAME_STATE" && Number.isInteger(message.game?.lastRoll), timeoutMs, guestBefore)
+      host.inbox.waitFor(message => message.type === "GAME_STATE" && (Number.isInteger(message.pendingRoll) || Number.isInteger(message.game?.lastRoll)), timeoutMs, hostBefore),
+      guest.inbox.waitFor(message => message.type === "GAME_STATE" && (Number.isInteger(message.pendingRoll) || Number.isInteger(message.game?.lastRoll)), timeoutMs, guestBefore)
     ]);
     assert.deepEqual(hostRoll.game, guestRoll.game, "both seats must receive the same authoritative dice state");
+    assert.equal(hostRoll.pendingRoll, guestRoll.pendingRoll);
     latestGame = hostRoll.game;
 
     if (hostRoll.pendingRoll !== null && hostRoll.legalPawns.length > 0) {
-      winningRoll = hostRoll.game.lastRoll;
+      assert.equal(hostRoll.pendingRoll, 6, "a pawn in the yard must only enter on a six");
+      successfulDice = hostRoll.pendingRoll;
       const hostMoveBefore = host.inbox.count();
       const guestMoveBefore = guest.inbox.count();
       activeClient.socket.send(JSON.stringify({ type: "MOVE", pawnIndex: hostRoll.legalPawns[0] }));
@@ -144,7 +146,7 @@ try {
     twoSeatsJoined: true,
     websocketAuthentication: true,
     matchStarted: true,
-    authoritativeSix: winningRoll,
+    legalEntryRoll: successfulDice,
     pawnMoveConfirmed: moveConfirmed,
     roomCode: created.room.code
   }) + "\n");
