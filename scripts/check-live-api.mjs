@@ -48,8 +48,9 @@ function createInbox(socket) {
     }
   });
   return {
-    waitFor(predicate, timeout = timeoutMs) {
-      const existing = messages.find(predicate);
+    count: () => messages.length,
+    waitFor(predicate, timeout = timeoutMs, afterIndex = 0) {
+      const existing = messages.slice(afterIndex).find(predicate);
       if (existing) return Promise.resolve(existing);
       return new Promise((resolve, reject) => {
         const waiter = { predicate, resolve, reject, timer: null };
@@ -68,9 +69,9 @@ async function connectSeat(roomCode, seat) {
   const socket = new WebSocket(`${baseUrl.replace(/^http/, "ws")}/ws/rooms/${roomCode}`);
   const inbox = createInbox(socket);
   await new Promise((resolve, reject) => {
-    socket.once("open", resolve);
-    socket.once("error", reject);
-    setTimeout(() => reject(new Error("WebSocket open timed out")), timeoutMs);
+    const timer = setTimeout(() => reject(new Error("WebSocket open timed out")), timeoutMs);
+    socket.once("open", () => { clearTimeout(timer); resolve(); });
+    socket.once("error", error => { clearTimeout(timer); reject(error); });
   });
   socket.send(JSON.stringify({ type: "AUTH", seatId: seat.id, token: seat.token }));
   const room = await inbox.waitFor(message => message.type === "ROOM_STATE" || message.type === "ERROR");
@@ -103,22 +104,38 @@ try {
   ]);
   assert.deepEqual(hostStart.game, guestStart.game, "both seats must receive the same initial game state");
 
-  host.socket.send(JSON.stringify({ type: "ROLL" }));
-  const [hostRoll, guestRoll] = await Promise.all([
-    host.inbox.waitFor(message => message.type === "GAME_STATE" && Number.isInteger(message.game?.lastRoll)),
-    guest.inbox.waitFor(message => message.type === "GAME_STATE" && Number.isInteger(message.game?.lastRoll))
-  ]);
-  assert.ok(hostRoll.game.lastRoll >= 1 && hostRoll.game.lastRoll <= 6);
-  assert.deepEqual(hostRoll.game, guestRoll.game, "both seats must receive the same authoritative dice state");
-
-  if (hostRoll.pendingRoll !== null && hostRoll.legalPawns.length > 0) {
-    host.socket.send(JSON.stringify({ type: "MOVE", pawnIndex: hostRoll.legalPawns[0] }));
-    const [hostMove, guestMove] = await Promise.all([
-      host.inbox.waitFor(message => message.type === "GAME_STATE" && message.pendingRoll === null && message.game?.players?.[0]?.pawns?.some(position => position >= 0)),
-      guest.inbox.waitFor(message => message.type === "GAME_STATE" && message.pendingRoll === null && message.game?.players?.[0]?.pawns?.some(position => position >= 0))
+  let latestGame = hostStart.game;
+  let winningRoll = null;
+  let moveConfirmed = false;
+  for (let attempt = 0; attempt < 60 && !moveConfirmed; attempt += 1) {
+    const activeSeat = latestGame.turn;
+    const activeClient = activeSeat === 0 ? host : guest;
+    const hostBefore = host.inbox.count();
+    const guestBefore = guest.inbox.count();
+    activeClient.socket.send(JSON.stringify({ type: "ROLL" }));
+    const [hostRoll, guestRoll] = await Promise.all([
+      host.inbox.waitFor(message => message.type === "GAME_STATE" && Number.isInteger(message.game?.lastRoll), timeoutMs, hostBefore),
+      guest.inbox.waitFor(message => message.type === "GAME_STATE" && Number.isInteger(message.game?.lastRoll), timeoutMs, guestBefore)
     ]);
-    assert.deepEqual(hostMove.game, guestMove.game, "both seats must receive the same authoritative move state");
+    assert.deepEqual(hostRoll.game, guestRoll.game, "both seats must receive the same authoritative dice state");
+    latestGame = hostRoll.game;
+
+    if (hostRoll.pendingRoll !== null && hostRoll.legalPawns.length > 0) {
+      winningRoll = hostRoll.game.lastRoll;
+      const hostMoveBefore = host.inbox.count();
+      const guestMoveBefore = guest.inbox.count();
+      activeClient.socket.send(JSON.stringify({ type: "MOVE", pawnIndex: hostRoll.legalPawns[0] }));
+      const [hostMove, guestMove] = await Promise.all([
+        host.inbox.waitFor(message => message.type === "GAME_STATE" && message.pendingRoll === null && message.game?.players?.[activeSeat]?.pawns?.some(position => position >= 0), timeoutMs, hostMoveBefore),
+        guest.inbox.waitFor(message => message.type === "GAME_STATE" && message.pendingRoll === null && message.game?.players?.[activeSeat]?.pawns?.some(position => position >= 0), timeoutMs, guestMoveBefore)
+      ]);
+      assert.deepEqual(hostMove.game, guestMove.game, "both seats must receive the same authoritative move state");
+      assert.ok(hostMove.game.players[activeSeat].pawns.some(position => position >= 0), "a pawn must enter the board after the six");
+      latestGame = hostMove.game;
+      moveConfirmed = true;
+    }
   }
+  assert.equal(moveConfirmed, true, "the smoke test did not obtain a six and complete a legal pawn move");
 
   process.stdout.write(JSON.stringify({
     status: "passed",
@@ -127,7 +144,8 @@ try {
     twoSeatsJoined: true,
     websocketAuthentication: true,
     matchStarted: true,
-    authoritativeRoll: hostRoll.game.lastRoll,
+    authoritativeSix: winningRoll,
+    pawnMoveConfirmed: moveConfirmed,
     roomCode: created.room.code
   }) + "\n");
 } finally {
