@@ -9,10 +9,9 @@ function digest(token) {
   return createHash("sha256").update(token).digest();
 }
 
-function safeDigestEqual(left, right) {
-  const a = digest(left);
-  const b = digest(right);
-  return timingSafeEqual(a, b);
+function safeTokenEqual(token, storedHash) {
+  const candidate = digest(token);
+  return timingSafeEqual(candidate, storedHash);
 }
 
 function publicRoom(room) {
@@ -46,7 +45,8 @@ export class RoomManager {
       code = randomBytes(4).toString("hex").toUpperCase();
     } while (this.rooms.has(code));
 
-    const seat = this.#newSeat(displayName);
+    const seatToken = randomBytes(32).toString("base64url");
+    const seat = this.#newSeat(displayName, seatToken);
     const room = {
       id: randomUUID(),
       code,
@@ -66,7 +66,8 @@ export class RoomManager {
     const room = this.#getRoom(code);
     if (room.status !== "waiting") throw new Error("room is not accepting players");
     if (room.seats.length >= room.capacity) throw new Error("room is full");
-    const seat = this.#newSeat(displayName);
+    const seatToken = randomBytes(32).toString("base64url");
+    const seat = this.#newSeat(displayName, seatToken);
     room.seats.push(seat);
     room.revision += 1;
     return { room: publicRoom(room), seat: { id: seat.id, token: seat.token } };
@@ -90,10 +91,9 @@ export class RoomManager {
     return { room: publicRoom(room), seat: { id: seat.id, displayName: seat.displayName } };
   }
 
-  #newSeat(displayName) {
+  #newSeat(displayName, token) {
     const cleanName = String(displayName).trim().slice(0, 24) || "Guest";
-    const token = randomBytes(32).toString("base64url");
-    return { id: randomUUID(), displayName: cleanName, connected: false, tokenHash: digest(token), token };
+    return { id: randomUUID(), displayName: cleanName, connected: false, tokenHash: digest(token) };
   }
 
   #getRoom(code) {
@@ -110,7 +110,7 @@ export class RoomManager {
   #authenticate(room, seatId, token) {
     if (typeof token !== "string" || token.length < 32) throw new Error("invalid seat token");
     const seat = room.seats.find(item => item.id === seatId);
-    if (!seat || !safeDigestEqual(token, seat.token)) throw new Error("invalid seat credentials");
+    if (!seat || !safeTokenEqual(token, seat.tokenHash)) throw new Error("invalid seat credentials");
     return seat;
   }
 }
