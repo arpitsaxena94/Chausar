@@ -197,7 +197,7 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
       socket.destroy();
       return;
     }
-    wss.handleUpgrade(request, socket, head, ws => {
+    wss.handleUpgrade(request, socket, head, async ws => {
       ws.roomCode = match[1].toUpperCase();
       ws.authenticated = false;
       const authTimer = setTimeout(() => ws.close(1008, "authentication timeout"), 5000);
