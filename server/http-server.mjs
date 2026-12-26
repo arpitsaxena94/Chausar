@@ -198,7 +198,7 @@ export function createGameServer({ roomManager = new RoomManager(), rollDieFn = 
     const token = url.searchParams.get("token");
     try {
       const auth = await roomManager.authenticateSeat(match[1], seatId, token);
-      wss.handleUpgrade(request, socket, head, ws => {
+      wss.handleUpgrade(request, socket, head, async ws => {
         ws.roomCode = match[1].toUpperCase();
         ws.seatId = seatId;
         ws.seatToken = token;
