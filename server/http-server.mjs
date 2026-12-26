@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import { RoomManager } from "./room-manager.mjs";
+import { applyMove, createInitialGame, getLegalPawnMoves, rollDie } from "./game-engine.mjs";
 
 const MAX_BODY_BYTES = 8 * 1024;
 const allowedOrigin = process.env.CORS_ORIGIN || "";
@@ -32,8 +33,110 @@ function errorStatus(error) {
   return error.status || 400;
 }
 
-export function createGameServer({ roomManager = new RoomManager() } = {}) {
+export function createGameServer({ roomManager = new RoomManager(), rollDieFn = rollDie } = {}) {
   const clients = new Map();
+  const games = new Map();
+
+  function broadcast(code, event) {
+    for (const client of clients.get(String(code).toUpperCase()) || []) {
+      if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(event));
+    }
+  }
+
+  function gameEvent(state, extra = {}) {
+    return {
+      type: "GAME_STATE",
+      game: state.game,
+      pendingRoll: state.pendingRoll,
+      legalPawns: state.legalPawns,
+      ...extra
+    };
+  }
+
+  function broadcastGame(code, state, extra = {}) {
+    broadcast(code, gameEvent(state, extra));
+  }
+
+  function sendError(ws, error) {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ERROR", error }));
+  }
+
+  function handleGameMessage(ws, message) {
+    let auth;
+    try {
+      auth = roomManager.authenticateSeat(ws.roomCode, ws.seatId, ws.seatToken);
+    } catch (error) {
+      sendError(ws, error.message);
+      return;
+    }
+    if (message?.type === "PING") {
+      ws.send(JSON.stringify({ type: "PONG", at: Date.now() }));
+      return;
+    }
+
+    const state = games.get(ws.roomCode);
+    if (!state || auth.room.status !== "active" || state.game.status !== "active") {
+      sendError(ws, "match is not active");
+      return;
+    }
+    const currentPlayer = state.game.players[state.game.turn];
+    if (!currentPlayer || currentPlayer.id !== ws.seatId) {
+      sendError(ws, "not your turn");
+      return;
+    }
+
+    if (message?.type === "ROLL") {
+      if (state.pendingRoll !== null) {
+        sendError(ws, "move the rolled pawn before rolling again");
+        return;
+      }
+      const dice = rollDieFn();
+      if (!Number.isInteger(dice) || dice < 1 || dice > 6) {
+        sendError(ws, "server dice generator returned an invalid result");
+        return;
+      }
+      const legalPawns = getLegalPawnMoves(state.game, state.game.turn, dice);
+      if (legalPawns.length === 0) {
+        state.game = {
+          ...state.game,
+          lastRoll: dice,
+          turn: (state.game.turn + 1) % state.game.players.length
+        };
+        state.pendingRoll = null;
+        state.legalPawns = [];
+        broadcastGame(ws.roomCode, state, { turnAdvanced: true });
+        return;
+      }
+      state.pendingRoll = dice;
+      state.legalPawns = legalPawns;
+      broadcastGame(ws.roomCode, state);
+      return;
+    }
+
+    if (message?.type === "MOVE") {
+      if (state.pendingRoll === null) {
+        sendError(ws, "roll the dice before moving");
+        return;
+      }
+      try {
+        const result = applyMove(state.game, {
+          playerIndex: state.game.turn,
+          pawnIndex: message.pawnIndex,
+          dice: state.pendingRoll
+        });
+        state.game = result.game;
+        state.pendingRoll = null;
+        state.legalPawns = [];
+        broadcastGame(ws.roomCode, state, { captured: result.captured, won: result.won });
+      } catch (error) {
+        sendError(ws, error.message);
+      }
+      return;
+    }
+
+    sendError(ws, "unsupported event");
+  }
+
   const server = createServer(async (request, response) => {
     const origin = request.headers.origin;
     if (origin && allowedOrigin && origin !== allowedOrigin) return sendJson(response, 403, { error: "origin not allowed" });
@@ -60,7 +163,14 @@ export function createGameServer({ roomManager = new RoomManager() } = {}) {
       if (request.method === "POST" && start) {
         const body = await readJson(request);
         const room = roomManager.startRoom(start[1], body.seatId, body.token);
-        broadcast(start[1], { type: "ROOM_STATE", room });
+        const code = start[1].toUpperCase();
+        games.set(code, {
+          game: createInitialGame(room.seats.length, room.seats.map(seat => seat.id)),
+          pendingRoll: null,
+          legalPawns: []
+        });
+        broadcast(code, { type: "ROOM_STATE", room });
+        broadcastGame(code, games.get(code));
         return sendJson(response, 200, { room });
       }
       return sendJson(response, 404, { error: "route not found" });
@@ -86,14 +196,17 @@ export function createGameServer({ roomManager = new RoomManager() } = {}) {
       wss.handleUpgrade(request, socket, head, ws => {
         ws.roomCode = match[1].toUpperCase();
         ws.seatId = seatId;
+        ws.seatToken = token;
         ws.send(JSON.stringify({ type: "ROOM_STATE", room: auth.room, self: auth.seat }));
         if (!clients.has(ws.roomCode)) clients.set(ws.roomCode, new Set());
         clients.get(ws.roomCode).add(ws);
+        const current = games.get(ws.roomCode);
+        if (current) ws.send(JSON.stringify(gameEvent(current)));
         ws.on("message", raw => {
           let message;
-          try { message = JSON.parse(raw.toString()); } catch { ws.close(1007, "invalid JSON"); return; }
-          if (message?.type === "PING") ws.send(JSON.stringify({ type: "PONG", at: Date.now() }));
-          else ws.send(JSON.stringify({ type: "ERROR", error: "unsupported event; game actions are not enabled yet" }));
+          try { message = JSON.parse(raw.toString()); }
+          catch { ws.close(1007, "invalid JSON"); return; }
+          handleGameMessage(ws, message);
         });
         ws.on("close", () => {
           const group = clients.get(ws.roomCode);
@@ -107,13 +220,7 @@ export function createGameServer({ roomManager = new RoomManager() } = {}) {
     }
   });
 
-  function broadcast(code, event) {
-    for (const client of clients.get(String(code).toUpperCase()) || []) {
-      if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(event));
-    }
-  }
-
-  return { server, wss, roomManager };
+  return { server, wss, roomManager, games };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
